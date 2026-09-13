@@ -99,3 +99,20 @@ lähtekoodist nähtav igaühele, kes seda otsib — sisselogimine kaitseb
 juhuslikku sattumist lehele ja kaitseb päriselt sinu isiklikku progressi
 (Firestore andmed), aga mitte õppematerjali enda sisu. See oli teadlik valik
 lihtsuse ja tasuta hosting'u nimel.
+
+### "GitHub secret scanning" hoiatus `firebase-config.js` kohta
+
+GitHub märgib `assets/js/firebase-config.js` failis oleva `apiKey` väärtuse
+lekkinud saladuseks ("Google API Key"). See on **eeldatav, mitte viga** —
+Firebase'i veebi `apiKey` on Google'i enda disaini järgi avalik väärtus
+(vt punkt 1 ülal), mitte ligipääsu andev saladus. Päris kaitse tuleb kahest
+kohast, mis on juba seadistatud:
+
+1. **Firestore reeglid** (`firestore.rules.txt`) — sisseloginud kasutaja
+   pääseb ligi ainult enda dokumendile.
+2. **Authentication → Settings → User actions → "Enable create (sign-up)"
+   keelatud** — keegi ei saa selle avaliku võtmega endale uut kontot tekitada.
+
+Kui GitHub selle alerti uuesti üles tõstab: sulge see valikuga
+**"Won't fix"** või **"False positive"**, MITTE "Revoke" (revoke lõhuks
+päriselt töötava lehe, sest uus võti oleks samamoodi avalikus repos).
