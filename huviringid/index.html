@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="et">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Huviringide kaart</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap">
+<style>
+/* VOICE: rahulik töölaud liidule, selge ja sõbralik nagu teadushuvi ise
+   IDEA: Eesti kaart kui huviringide "valgusfoor" – iga KOV näitab, mis on olemas ja mis puudu
+   PICTURE: suur klikitav KOV-kaart, kõrval paneel KOV-i kuue valdkonnaga
+   COLOUR+TYPE: TEAHU sinine gradient #0087A0→#00758D, aktsent #00E1E7 ja roheline #A0C860; SciFly-Sans pealkirjad, Open Sans tekst
+   LAYOUT: päis + valdkonnanupud, all kaart (vasakul) ja paneel (paremal); kitsal ekraanil üksteise all */
+@font-face{font-family:SciFly;src:url(scifly.woff2) format("woff2");font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#f4f8f9,#0c1d22);--card:light-dark(#fff,#13292f);--ink:light-dark(#181716,#e8f1f2);--mute:light-dark(#5d6b70,#9fb3b8);--line:light-dark(#dbe5e8,#24414a);--teal:#0087A0;--deep:#00758D;--cyan:#00E1E7;--green:#A0C860;--empty:light-dark(#e9eef0,#1b3138)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Open Sans",system-ui,sans-serif;display:flex;flex-direction:column;overflow-x:clip}
+h1,h2,h3{font-family:SciFly,"Open Sans",sans-serif;font-weight:400;line-height:1.1;margin:0}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#lock{position:fixed;inset:0;z-index:5000;display:grid;place-items:center;background:linear-gradient(140deg,#0087A0,#00758D);padding:20px}
+#lock form{background:#fff;color:#181716;border-radius:20px;padding:32px 28px;width:min(380px,100%);display:grid;gap:14px;box-shadow:0 24px 60px rgba(0,40,50,.35)}
+#lock h2{font-family:SciFly,"Open Sans",sans-serif;font-weight:400;font-size:28px;margin:4px 0 0}
+#lock p{margin:0;color:#5d6b70;font-size:14px}
+#lock input{font:inherit;font-size:16px;padding:12px 14px;border:1.5px solid #dbe5e8;border-radius:10px;background:#f4f8f9;color:#181716}
+#lock button{font:inherit;font-weight:600;padding:12px;border:0;border-radius:10px;background:#0087A0;color:#fff;min-height:46px;cursor:pointer}
+#lock button:disabled{opacity:.6}
+#lockErr{color:#b3401f;font-size:14px;min-height:1.2em}
+</style>
+<div id="lock"><form id="lockF" autocomplete="off">
+  <h2>Huviringide kaart</h2>
+  <p>Leht on töös ja kaitstud parooliga.</p>
+  <input id="lockPw" type="password" placeholder="Parool" aria-label="Parool" required autofocus>
+  <button id="lockBtn">Sisene</button>
+  <div id="lockErr" role="alert"></div>
+</form></div>
+<style>
+header{background:linear-gradient(110deg,var(--teal),var(--deep));color:#fff;padding:10px max(2vw,14px);display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+header img{height:46px;width:auto}
+header h1{font-size:30px;letter-spacing:.01em}
+.hsum{font-size:14px;opacity:.92}
+.hsum b{font-size:17px}
+.hbtns{margin-left:auto;display:flex;gap:8px}
+.hb{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:8px 16px;min-height:40px;color:#fff}
+.hb[aria-pressed=true]{background:#fff;color:var(--deep);font-weight:600}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px max(2vw,14px);background:var(--card);border-bottom:1px solid var(--line)}
+.chip{display:inline-flex;align-items:center;gap:7px;border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:7px 14px;min-height:40px;font-weight:600;font-size:14px}
+.chip i{width:11px;height:11px;border-radius:50%;background:var(--c)}
+.chip[aria-pressed=true]{background:var(--c);border-color:var(--c);color:#fff}
+.chip[aria-pressed=true] i{background:#fff}
+.sep{flex:1 1 10px}
+.tools select,.tools input{border:1.5px solid var(--line);background:var(--card);border-radius:10px;padding:7px 10px;min-height:40px;font-size:14px}
+.tools input{width:190px}
+.fl{display:contents}#bFilt{display:none}
+@media(max-width:900px){#chips{display:flex!important;gap:8px;overflow-x:auto;flex-wrap:nowrap;width:100%;padding-bottom:2px}#chips .chip{flex:none}.sep{display:none}#bFilt{display:inline-flex}.fl{display:none;width:100%;gap:8px;flex-wrap:wrap}.fl.open{display:flex}.fl select{flex:1 1 140px}}
+</style>
+<header>
+  <img src="logo_white.svg" alt="Eesti Teadushuvihariduse Liit">
+  <div>
+    <h1>Huviringide kaart</h1>
+    <div class="hsum" id="hsum">Laen andmeid…</div>
+  </div>
+  <div class="hbtns">
+    <button class="hb" id="bLvl" aria-pressed="false">Maakonnad</button>
+    <button class="hb" id="bEesti" aria-pressed="true">Eesti</button>
+    <button class="hb" id="bHaldus" aria-pressed="false" hidden>Haldus</button>
+  </div>
+</header>
+<div class="tools" id="tools">
+  <div id="chips" style="display:contents"></div>
+  <span class="sep"></span><button class="chip" id="bFilt" aria-expanded="false" style="--c:#0087A0">Filtrid</button><div class="fl" id="fl">
+  <select id="fMeasure" aria-label="Kaardil näidatav"><option value="n">Ringide arv</option><option value="cov">Valdkondi KOV-is (0–6)</option></select>
+  <select id="fAge" aria-label="Vanus"><option value="">Kõik vanused</option><option value="0-6">0–6 a</option><option value="7-12">7–12 a</option><option value="13-18">13–18 a</option><option value="19-26">19–26 a</option><option value="27-120">Täiskasvanud 27+</option></select>
+  <select id="fOpen" aria-label="Avatus"><option value="">Avatus: kõik</option><option value="kõigile">Avatud kõigile</option><option value="oma õpilastele">Ainult oma õpilastele</option></select>
+  <select id="fSrc" aria-label="Olek"><option value="">Olek: kõik</option><option value="toimub">Toimub – kodulehelt kontrollitud</option><option value="kinnitatud">Kinnitatud käsitsi</option><option value="kontrollimata">Kodulehelt kogutud, kontrollimata</option><option value="oppekava">EHIS-e õppekava, toimumine kontrollimata</option></select>
+  <select id="fLang" aria-label="Keel"><option value="">Kõik keeled</option><option value="eesti">eesti</option><option value="vene">vene</option><option value="inglise">inglise</option></select>
+  <select id="fFee" aria-label="Tasu"><option value="">Tasu: kõik</option><option value="tasuta">Tasuta</option></select>
+  <input id="fQ" type="search" placeholder="Otsi ringi või pakkujat" aria-label="Otsi"></div>
+</div>
+
+<style>
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 420px;min-height:0}
+#map{background:light-dark(#dff1f4,#0a2a31);min-height:420px}
+.leaflet-container{font:inherit}
+.legend{background:var(--card);color:var(--ink);padding:10px 12px;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.15);font-size:13px;max-width:240px}
+.legend .bar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0 3px}
+.legend .bar span{flex:1}
+.legend .ends{display:flex;justify-content:space-between;color:var(--mute)}
+.legend .zero{display:flex;gap:6px;align-items:center;margin-top:6px}
+.legend .zero i{width:14px;height:10px;border-radius:3px;background:repeating-linear-gradient(45deg,#f1b8a8 0 3px,var(--empty) 3px 6px);border:1px solid #d9775a}
+aside{background:var(--card);border-left:1px solid var(--line);overflow-y:auto;padding:20px 20px 40px}
+aside h2{font-size:28px;margin-bottom:4px}
+aside h3{font-size:18px;margin:22px 0 8px}
+.sub{color:var(--mute);font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.kpi{background:var(--bg);border-radius:12px;padding:10px}
+.kpi b{display:block;font-family:SciFly,sans-serif;font-weight:400;font-size:26px;line-height:1.1;color:var(--deep)}
+:root[data-theme=dark] .kpi b{color:var(--cyan)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .kpi b{color:var(--cyan)}}
+.kpi span{font-size:12px;color:var(--mute)}
+.vrow{display:grid;grid-template-columns:110px minmax(0,1fr) 48px;gap:8px;align-items:center;margin:5px 0;font-size:14px}
+.vrow .t{height:12px;background:var(--bg);border-radius:6px;overflow:hidden}
+.vrow .t span{display:block;height:100%;background:var(--c);border-radius:6px}
+.vrow .n{text-align:right;font-variant-numeric:tabular-nums}
+.vrow.miss{color:#c2502f;font-weight:600}
+.gap{display:inline-block;background:#fde7df;color:#9b3a1d;border-radius:999px;padding:2px 10px;margin:2px 4px 2px 0;font-size:13px;font-weight:600}
+.ok{display:inline-block;background:#eaf4dc;color:#4b6b1d;border-radius:999px;padding:2px 10px;margin:2px 4px 2px 0;font-size:13px;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+tr.click{cursor:pointer}tr.click:hover{background:var(--bg)}
+.dots{display:flex;gap:3px}.dots i{width:9px;height:9px;border-radius:50%;background:var(--empty);border:1px solid var(--line)}.dots i.on{background:var(--c);border-color:var(--c)}
+details.pk{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--card)}
+details.pk summary{padding:10px 12px;cursor:pointer;display:flex;gap:8px;align-items:baseline;list-style:none}
+details.pk summary::-webkit-details-marker{display:none}
+details.pk summary b{flex:1}
+details.pk summary small{color:var(--mute);white-space:nowrap}
+.ring{padding:8px 12px;border-top:1px solid var(--line);font-size:13px;display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:start}
+.ring>i{width:10px;height:10px;border-radius:50%;background:var(--c);margin-top:5px}
+.ring .m{color:var(--mute)}
+.badge{font-size:11px;border-radius:6px;padding:1px 6px;white-space:nowrap;font-weight:600}
+.b-toimub{background:#e0f3f6;color:#00627a}.b-oppekava{background:#eef0f2;color:#4d5a60}.b-ei_leitud{background:#fde7df;color:#9b3a1d}.b-kontrollimata{background:#fff1d6;color:#8a5a00}.b-kinnitatud{background:#eaf4dc;color:#4b6b1d}
+.ring button,.btn{border:1.5px solid var(--line);background:var(--card);border-radius:8px;padding:4px 10px;font-size:12px;min-height:30px}
+.btn.pri{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:600;min-height:40px;padding:8px 16px;font-size:14px}
+.note{background:var(--bg);border-radius:12px;padding:12px;font-size:13px;color:var(--mute);margin-top:14px}
+.note a{color:var(--teal)}
+@media(max-width:900px){main{grid-template-columns:1fr;grid-template-rows:60vh auto}aside{border-left:0;border-top:1px solid var(--line)}header h1{font-size:24px}header img{height:38px}.tools input{width:100%}}
+</style>
+<main>
+  <div id="map" role="region" aria-label="Eesti KOV-ide kaart"></div>
+  <aside id="panel" aria-live="polite"><p class="sub">Laen andmeid…</p></aside>
+</main>
+
+<style>
+dialog{border:0;border-radius:16px;padding:0;width:min(560px,94vw);background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(0,40,50,.45)}
+dialog form{padding:20px;display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
+dialog h3{grid-column:1/-1;font-size:22px}
+dialog label{display:grid;gap:3px;font-size:13px;color:var(--mute)}
+dialog label.w{grid-column:1/-1}
+dialog input,dialog select{border:1.5px solid var(--line);background:var(--bg);border-radius:8px;padding:8px;font-size:16px;color:var(--ink)}
+dialog .act{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
+dialog .act .del{margin-right:auto;color:#b3401f}
+</style>
+<dialog id="dlg"><form id="frm" method="dialog">
+  <h3 id="dlgT">Ring</h3>
+  <label class="w">Ringi nimi<input name="nimi" required></label>
+  <label>KOV<select name="kov" id="selKov" required></select></label>
+  <label>Pakkuja<input name="pn" list="pkList" required></label><datalist id="pkList"></datalist>
+  <label>Valdkond<select name="v" id="selV" required></select></label>
+  <label>Avatus<select name="avatus"><option value="">teadmata</option><option>kõigile</option><option>oma õpilastele</option></select></label>
+  <label>Vanus alates<input name="vmin" type="number" min="0" max="120"></label>
+  <label>Vanus kuni<input name="vmax" type="number" min="0" max="120"></label>
+  <label>Keel<input name="keel" placeholder="eesti"></label>
+  <label>Tasu<input name="tasu" placeholder="tasuta / 25 €/kuu"></label>
+  <label class="w">Toimumiskoht<input name="koht"></label>
+  <label class="w">Allika link<input name="url" type="url" placeholder="https://"></label>
+  <div class="act"><button type="button" class="btn del" id="bDel">Kustuta</button><button type="button" class="btn" id="bCancel">Loobu</button><button class="btn pri" id="bSave">Salvesta ja kinnita</button></div>
+</form></dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const V=[['LTT','Loodus- ja täppisteadused, tehnoloogia','#00A3B4'],['muusika','Muusika','#3D6CB9'],['kunst','Kunst','#E07A5F'],['sport','Sport','#7FA83A'],['tants','Tants','#C2549C'],['üldkultuur','Üldkultuur','#E0A126']];
+const VC=Object.fromEntries(V.map(v=>[v[0],v[2]])),VN=Object.fromEntries(V.map(v=>[v[0],v[0]==='LTT'?'LTT':v[1]]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const STL={toimub:'toimub',oppekava:'õppekava, kontrollimata',ei_leitud:'kodulehel ei leitud',kontrollimata:'koduleht, kontrollimata',kinnitatud:'kinnitatud'};
+const safeUrl=u=>/^https:\/\//.test(u||'')?u:null;
+const $=id=>document.getElementById(id);
+const S={v:'',kov:null,mode:'eesti',measure:'n',level:'kov'};
+let styleFn=()=>({}),BASE=null,P={},R=[],EDITS={},geoLayer=null,mkLayer=null,subLayer=null,KOVGEO=null,ptLayer=null,map,db=null,canEdit=false,dl=null;
+
+const areaOf=kv=>S.level==='mk'?BASE.kovid[kv]:kv;
+const fName=f=>S.level==='mk'?f.properties.maakond:f.properties.kov;
+const layer=()=>S.level==='mk'?mkLayer:geoLayer;
+// --- kaart ---
+map=L.map('map',{zoomSnap:.25,attributionControl:false,preferCanvas:true}).setView([58.6,25.2],7);
+const legend=L.control({position:'bottomleft'});legend.onAdd=()=>{const d=L.DomUtil.create('div','legend');d.id='legend';return d};legend.addTo(map);
+
+// --- valdkonnanupud ---
+$('chips').innerHTML=[['','Kõik','#0087A0'],...V].map(v=>`<button class="chip" data-v="${esc(v[0])}" style="--c:${v[2]}" aria-pressed="${v[0]===''}"><i></i>${esc(v[0]==='LTT'?'LTT':v[1])}</button>`).join('');
+$('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;S.v=b.dataset.v;document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b));render()});
+['fMeasure','fAge','fOpen','fSrc','fLang','fFee'].forEach(id=>$(id).addEventListener('change',render));
+$('bFilt').onclick=()=>{const o=$('fl').classList.toggle('open');$('bFilt').setAttribute('aria-expanded',o)};
+let qt;$('fQ').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(render,200)});
+$('bEesti').onclick=()=>{S.kov=null;S.mode='eesti';map.flyToBounds(layer().getBounds(),{duration:.6});render()};
+function setLevel(l){if(S.level===l)return;map.removeLayer(layer());S.level=l;layer().addTo(map);S.kov=null;if(S.mode!=='haldus')S.mode='eesti';
+  $('bLvl').textContent=l==='mk'?'KOV-id':'Maakonnad';$('bLvl').setAttribute('aria-label',l==='mk'?'Näita KOV-e':'Näita maakondi');render()}
+$('bLvl').onclick=()=>{setLevel(S.level==='mk'?'kov':'mk');map.flyToBounds(layer().getBounds(),{duration:.6})};
+function goKov(k){setLevel('kov');selectKov(k)}
+$('bHaldus').onclick=()=>{S.mode=S.mode==='haldus'?'eesti':'haldus';render()};
+
+// --- andmed ---
+function applyEdits(){
+  P={};BASE.pakkujad.forEach(p=>P[p.id]=p);
+  const byId=new Map(BASE.ringid.map(r=>[r.id,{...r}]));
+  for(const [id,e] of Object.entries(EDITS)){
+    if(e.op==='del'){byId.delete(id);continue}
+    const d={...e.data};
+    if(d.pn){const key='u:'+d.kov+':'+d.pn.toLowerCase();const ex=Object.values(P).find(p=>p.kov===d.kov&&p.nimi.toLowerCase()===d.pn.toLowerCase());
+      if(ex)d.p=ex.id;else{const g=geoLayer&&geoLayer.getLayers().find(l=>l.feature.properties.kov===d.kov);const c=g?g.getBounds().getCenter():{lat:58.6,lng:25};P[key]={id:key,nimi:d.pn,tyyp:'muu',kov:d.kov,lat:c.lat,lng:c.lng,ligikaudne:true};d.p=key}}
+    delete d.pn;delete d.kov;
+    byId.set(id,{...(byId.get(id)||{}),...d,id,st:e.st||'kinnitatud'});
+  }
+  R=[...byId.values()].filter(r=>P[r.p]);
+}
+function ageOk(r,a){if(!a)return true;const[lo,hi]=a.split('-').map(Number);if(r.vmin==null&&r.vmax==null)return true;const mn=r.vmin??0,mx=r.vmax??120;return mn<=hi&&mx>=lo}
+function filtered(ignoreV){
+  const a=$('fAge').value,o=$('fOpen').value,s=$('fSrc').value,l=$('fLang').value,f=$('fFee').value,q=$('fQ').value.trim().toLowerCase();
+  return R.filter(r=>(ignoreV||!S.v||r.v===S.v)&&ageOk(r,a)&&(!o||r.avatus===o)&&(!s||r.st===s)&&(!l||(r.keel||'').toLowerCase().includes(l))&&(!f||/tasuta/i.test(r.tasu||''))&&(!q||(r.nimi+' '+P[r.p].nimi).toLowerCase().includes(q)));
+}
+function aggregate(){
+  const all=filtered(true),agg={};
+  const keys=S.level==='mk'?[...new Set(Object.values(BASE.kovid))]:Object.keys(BASE.kovid);
+  for(const k of keys)agg[k]={n:0,v:{},pk:new Set()};
+  for(const r of all){const k=areaOf(P[r.p].kov),a=agg[k];if(!a)continue;a.v[r.v]=(a.v[r.v]||0)+1;if(!S.v||r.v===S.v){a.n++;a.pk.add(r.p)}}
+  for(const a of Object.values(agg))a.cov=V.filter(v=>a.v[v[0]]).length;
+  return{all,agg};
+}
+const RAMP=['#d7f3f5','#a7e3e9','#6fcdd8','#36b0c2','#0b8ea6','#00708a','#00506a'];
+function colorFor(val,max,measure){
+  if(measure==='cov'){if(val===0)return null;return RAMP[Math.min(6,val)]}
+  if(!val)return null;const t=Math.log(val+1)/Math.log(max+1);return RAMP[Math.max(1,Math.round(t*6))]}
+
+function render(){
+  if(!BASE)return;
+  const{all,agg}=aggregate();const measure=$('fMeasure').value;S.measure=measure;
+  const vals=Object.values(agg).map(a=>a.n),max=Math.max(1,...vals);let legMax=max;
+  styleFn=f=>{const a=agg[fName(f)],val=measure==='cov'?a.cov:a.n,c=colorFor(val,max,measure),sel=fName(f)===S.kov;
+    return{fillColor:c||'#f6d3c7',fillOpacity:c?.88:.75,color:sel?'#181716':(c?'#ffffff':'#d9775a'),weight:sel?3:(c?1:1.4),dashArray:c?null:'3 3'}};layer().setStyle(styleFn);
+  if(S.kov){const l=layer().getLayers().find(x=>fName(x.feature)===S.kov);l&&l.bringToFront()}
+  if(subLayer){map.removeLayer(subLayer);subLayer=null}
+  if(S.level==='mk'&&S.kov&&S.mode!=='haldus'){
+    const kagg={};for(const kv of Object.keys(BASE.kovid))if(BASE.kovid[kv]===S.kov)kagg[kv]={n:0,v:{}};
+    all.forEach(r=>{const a=kagg[P[r.p].kov];if(!a)return;a.v[r.v]=(a.v[r.v]||0)+1;if(!S.v||r.v===S.v)a.n++});
+    Object.values(kagg).forEach(a=>a.cov=V.filter(v=>a.v[v[0]]).length);
+    const kmax=Math.max(1,...Object.values(kagg).map(a=>a.n));legMax=kmax;
+    const sf=f=>{const a=kagg[f.properties.kov],val=measure==='cov'?a.cov:a.n,c=colorFor(val,kmax,measure);return{fillColor:c||'#f6d3c7',fillOpacity:c?.92:.8,color:c?'#ffffff':'#d9775a',weight:1.4,dashArray:c?null:'3 3'}};
+    subLayer=L.geoJSON({type:'FeatureCollection',features:KOVGEO.features.filter(f=>kagg[f.properties.kov])},{style:sf,onEachFeature:(f,l)=>{
+      l.on('click',()=>goKov(f.properties.kov));l.on('mouseover',e=>e.target.setStyle({weight:3,color:'#181716'}));l.on('mouseout',e=>e.target.setStyle(sf(f)));
+      l.bindTooltip(()=>`${esc(f.properties.kov)} · ${kagg[f.properties.kov].n} ringi`,{sticky:true})}}).addTo(map);
+  }
+  const vname=S.v?VN[S.v]:'kõik valdkonnad';
+  $('legend').innerHTML=measure==='cov'?`<b>Valdkondi KOV-is</b><div class="bar">${RAMP.slice(1).map(c=>`<span style="background:${c}"></span>`).join('')}</div><div class="ends"><span>1</span><span>6</span></div><div class="zero"><i></i>ühtegi ringi ei leitud</div>`
+   :`<b>Ringide arv · ${esc(vname)}</b><div class="bar">${RAMP.slice(1).map(c=>`<span style="background:${c}"></span>`).join('')}</div><div class="ends"><span>1</span><span>${legMax}</span></div><div class="zero"><i></i>${S.v?'selle valdkonna ringe ei leitud':'ringe ei leitud'}</div>`;
+  const shown=all.filter(r=>!S.v||r.v===S.v),nK=new Set(shown.map(r=>P[r.p].kov)).size;
+  $('hsum').innerHTML=`<b>${shown.length.toLocaleString('et')}</b> ringi · <b>${new Set(shown.map(r=>r.p)).size.toLocaleString('et')}</b> pakkujat · <b>${nK}</b>/78 KOV-is`;
+  drawPoints(shown);
+  $('bEesti').setAttribute('aria-pressed',S.mode==='eesti'&&!S.kov);$('bLvl').setAttribute('aria-pressed',S.level==='mk');$('bHaldus').setAttribute('aria-pressed',S.mode==='haldus');
+  if(S.mode==='haldus')panelAdmin();else if(S.kov)panelKov(S.kov,all,agg[S.kov]);else panelEesti(all,agg);
+}
+function drawPoints(rs){
+  return;
+  const by={};rs.forEach(r=>{if(P[r.p].kov===S.kov)(by[r.p]=by[r.p]||[]).push(r)});
+  for(const[pid,list]of Object.entries(by)){const p=P[pid];if(p.lat==null)continue;
+    const m=L.circleMarker([p.lat,p.lng],{radius:5+Math.min(9,Math.sqrt(list.length)*1.6),color:'#fff',weight:1.5,fillColor:p.ligikaudne?'#8a9aa0':'#181716',fillOpacity:.85});
+    m.bindTooltip(`${esc(p.nimi)} · ${list.length} ringi${p.ligikaudne?' (asukoht ligikaudne)':''}`);
+    m.on('click',()=>{const d=document.querySelector(`details[data-p="${CSS.escape(pid)}"]`);if(d){d.open=true;d.scrollIntoView({behavior:'smooth',block:'start'})}});
+    ptLayer.addLayer(m)}
+}
+function vbars(counts,total){return V.map(([k,n,c])=>{const x=counts[k]||0;return`<div class="vrow ${x?'':'miss'}" style="--c:${c}"><span>${esc(k==='LTT'?'LTT':n)}</span><div class="t"><span style="width:${total?Math.max(x?3:0,x/total*100):0}%"></span></div><span class="n">${x||'puudu'}</span></div>`}).join('')}
+function dots(a){return`<span class="dots">${V.map(([k,n,c])=>`<i class="${a.v[k]?'on':''}" style="--c:${c}" title="${esc(n)}"></i>`).join('')}</span>`}
+function panelEesti(all,agg){
+  const counts={};all.forEach(r=>counts[r.v]=(counts[r.v]||0)+1);
+  const kovs=Object.entries(agg).sort((a,b)=>b[1].n-a[1].n);
+  const gapsV=S.v?kovs.filter(([k,a])=>!a.n).map(([k])=>k):[];
+  const full=kovs.filter(([k,a])=>a.cov===6).length;
+  const unv=all.filter(r=>r.st==='kontrollimata'||r.st==='oppekava').length;
+  $('panel').innerHTML=`<h2>Eesti</h2><div class="sub">Klõpsa kaardil ${S.level==='mk'?'maakonnal':'KOV-il'}, et näha selle pakkujaid ja ringe.</div>
+  <div class="kpis"><div class="kpi"><b>${all.length.toLocaleString('et')}</b><span>ringi kokku</span></div><div class="kpi"><b>${full}</b><span>${S.level==='mk'?'maakonnas':'KOV-is'} kõik 6 valdkonda</span></div><div class="kpi"><b>${unv.toLocaleString('et')}</b><span>toimumine kontrollimata</span></div></div>
+  <h3>Valdkonnad</h3>${vbars(counts,Math.max(...Object.values(counts),1))}
+  ${S.v?`<h3>Valged laigud: ${esc(VN[S.v])}</h3><p class="sub">${gapsV.length} ${S.level==='mk'?'maakonnas':'KOV-is'} ei leitud ühtegi selle valdkonna ringi.</p>${gapsV.map(k=>`<span class="gap">${esc(k)}</span>`).join('')||'<span class="ok">Kõik kaetud</span>'}`:''}
+  <h3>${S.level==='mk'?'Maakonnad':'KOV-id'}</h3><table><thead><tr><th>${S.level==='mk'?'Maakond':'KOV'}</th><th>Valdkonnad</th><th class="r">Ringe</th></tr></thead><tbody>${kovs.map(([k,a])=>`<tr class="click" data-k="${esc(k)}"><td>${esc(k)}</td><td>${dots(a)}</td><td class="r">${a.n}</td></tr>`).join('')}</tbody></table>
+  <div class="note"><b>Andmetest.</b> Huvikoolide ringid tulevad EHIS-e registreeritud õppekavadest <span class="badge b-oppekava">õppekava, kontrollimata</span> – õppekava olemasolu ei tähenda, et ring toimub. Kontrollitud piirkondades (${esc((BASE.kontrollitud_kovid||[]).join(', ')||'veel pole')}) on iga õppekava kodulehelt üle vaadatud: <span class="badge b-toimub">toimub</span>, mittetoimuvaid ringe rakendus ei näita. Koolide, lasteaedade, noortekeskuste, rahvamajade jt ringid (ka ilma õppekavata huvitegevus) on AI-agentide poolt kodulehtedelt korjatud <span class="badge b-kontrollimata">koduleht, kontrollimata</span>, kuni keegi need üle vaatab. Ring tähendab siin regulaarset tegevust, mitte üritust ega laagrit. Koostatud ${esc(BASE.koostatud)}.</div>`;
+  $('panel').querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>selectKov(tr.dataset.k));
+}
+function ringHtml(r){
+  const meta=[r.vmin!=null||r.vmax!=null?`${r.vmin??'?'}–${r.vmax??'?'} a`:'',r.avatus,r.keel,r.tasu,r.koht].filter(Boolean).map(esc).join(' · ');
+  const u=safeUrl(r.url)||(r.src==='EHIS'?'https://ehis.edu.ee/educationalInstitutions':null);
+  return`<div class="ring" style="--c:${VC[r.v]}"><i title="${esc(VN[r.v])}"></i><div><div>${esc(r.nimi)}</div><div class="m">${meta||'&nbsp;'}</div><div class="m">${esc(r.src||'')}${r.aeg?' · '+esc(r.aeg):''}${r.toend?' · '+esc(r.toend):''}${u?` · <a href="${esc(u)}" target="_blank" rel="noopener">allikas</a>`:''}</div></div><div style="display:grid;gap:4px;justify-items:end"><span class="badge b-${esc(r.st)}">${esc(STL[r.st]||r.st)}</span>${canEdit?`<button data-e="${esc(r.id)}">Muuda</button>`:''}</div></div>`;
+}
+function panelKov(k,all,a){
+  const mk=S.level==='mk',inA=kv=>mk?BASE.kovid[kv]===k:kv===k;
+  const rs=all.filter(r=>inA(P[r.p].kov)&&(!S.v||r.v===S.v));
+  const by={};rs.forEach(r=>(by[r.p]=by[r.p]||[]).push(r));
+  const allK=all.filter(r=>inA(P[r.p].kov));
+  const pks=Object.values(P).filter(p=>inA(p.kov));
+  const empty=pks.filter(p=>!allK.some(r=>r.p===p.id)&&p.tyyp!=='huvikool');
+  const missing=V.filter(v=>!a.v[v[0]]);
+  const kat=mk?null:BASE.katvus[k];
+  const subK=mk?Object.keys(BASE.kovid).filter(x=>BASE.kovid[x]===k).map(x=>{const rr=allK.filter(r=>P[r.p].kov===x),v={};rr.forEach(r=>v[r.v]=(v[r.v]||0)+1);return[x,{v,n:rr.filter(r=>!S.v||r.v===S.v).length}]}).sort((a,b)=>b[1].n-a[1].n):[];
+  const eh=R.filter(r=>inA(P[r.p].kov)&&r.src==='EHIS'),ehT=eh.filter(r=>r.st==='toimub').length,ehO=eh.length-ehT;
+  $('panel').innerHTML=`<div class="sub">${mk?'Maakond':esc(BASE.kovid[k])}</div><h2>${esc(k)}</h2>
+  <div class="kpis"><div class="kpi"><b>${allK.length}</b><span>ringi</span></div><div class="kpi"><b>${new Set(allK.map(r=>r.p)).size}</b><span>pakkujat</span></div><div class="kpi"><b>${a.cov}/6</b><span>valdkonda</span></div></div>
+  ${missing.length?`<div>${missing.map(v=>`<span class="gap">${esc(VN[v[0]])} puudu</span>`).join('')}</div>`:'<span class="ok">Kõik 6 valdkonda olemas</span>'}
+  ${eh.length?`<div class="note"><b>Huvikoolide õppekavad:</b> ${ehT} kodulehelt kontrollitud · ${ehO} toimumine kontrollimata${ehO===eh.length?' – selle KOV-i huvikoolide õppekavasid pole veel kodulehtedelt kontrollitud.':''}</div>`:''}
+  <h3>Valdkonnad</h3>${vbars(a.v,Math.max(...Object.values(a.v),1))}
+  ${mk?`<h3>KOV-id</h3><table><thead><tr><th>KOV</th><th>Valdkonnad</th><th class="r">Ringe</th></tr></thead><tbody>${subK.map(([x,a2])=>`<tr class="click" data-k="${esc(x)}"><td>${esc(x)}</td><td>${dots(a2)}</td><td class="r">${a2.n}</td></tr>`).join('')}</tbody></table>`:''}
+  <h3>Pakkujad ja ringid${S.v?' · '+esc(VN[S.v]):''}</h3>
+  ${canEdit?`<button class="btn pri" id="bNew">+ Lisa ring</button>`:''}
+  ${Object.entries(by).sort((x,y)=>y[1].length-x[1].length).map(([pid,list])=>{const p=P[pid];const w=safeUrl(p.veeb);return`<details class="pk" data-p="${esc(pid)}"><summary><b>${esc(p.nimi)}</b><small>${esc(p.tyyp||'')} · ${list.length}</small></summary>${w?`<div class="ring" style="grid-template-columns:1fr"><a href="${esc(w)}" target="_blank" rel="noopener">${esc(w)}</a></div>`:''}${list.map(ringHtml).join('')}</details>`}).join('')||'<p class="sub">Valitud filtritega ringe ei leitud.</p>'}
+  ${empty.length?`<h3>Asutused, mille ringe ei leitud (${empty.length})</h3><p class="sub">Igal koolil on tõenäoliselt huviringe, kuid nende kohta pole veel infot kogutud (koduleht kontrollimata või ringe sealt ei leitud).</p>${empty.map(p=>{const w=safeUrl(p.veeb);return`<div class="sub">• ${w?`<a href="${esc(w)}" target="_blank" rel="noopener">${esc(p.nimi)}</a>`:esc(p.nimi)} <span>(${esc(p.tyyp)})</span></div>`}).join('')}`:''}
+  ${kat?`<div class="note"><b>Agendi märkused:</b> ${esc(kat.markused||'—')}${kat.allikad?.length?`<br>Kontrollitud allikaid: ${kat.allikad.length}`:''}</div>`:''}`;
+  $('panel').querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>goKov(tr.dataset.k));
+  bindEdit();
+}
+function selectKov(k){S.kov=k;S.mode='kov';const l=layer().getLayers().find(x=>fName(x.feature)===k);if(l)map.flyToBounds(l.getBounds(),{padding:[30,30],duration:.6,maxZoom:11});render();$('panel').scrollTop=0}
+
+// --- haldus ---
+function panelAdmin(){
+  const q=R.filter(r=>r.st==='kontrollimata'||r.st==='oppekava');
+  const byK={};q.forEach(r=>{const k=P[r.p].kov;byK[k]=(byK[k]||0)+1});
+  const nE=Object.keys(EDITS).length;
+  $('panel').innerHTML=`<h2>Haldus</h2><div class="sub">Siin saad ringe lisada, parandada ja kinnitada. Muudatused salvestuvad kohe ja on kõigile vaatajatele nähtavad.</div>
+  <div class="kpis"><div class="kpi"><b>${q.length}</b><span>kontrollimata</span></div><div class="kpi"><b>${nE}</b><span>sinu muudatust</span></div><div class="kpi"><b>${R.filter(r=>r.st==='kinnitatud').length}</b><span>kinnitatud</span></div></div>
+  <button class="btn pri" id="bNew">+ Lisa ring</button>
+  <h3>Kontrollimise järjekord KOV-ide kaupa</h3><p class="sub">Vali KOV, vaata kirjed üle ja vajuta „Muuda“ → „Salvesta ja kinnita“.</p>
+  <table><tbody>${Object.entries(byK).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<tr class="click" data-k="${esc(k)}"><td>${esc(k)}</td><td class="r">${n}</td></tr>`).join('')}</tbody></table>
+  <h3>CSV</h3><p class="sub">Ekspordi kõik ringid tabelina või impordi parandatud tabel tagasi (sama veergudega; tühi <code>id</code> lisab uue ringi).</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="bExp" ${dl?'':'disabled title="Allalaadimine pole selles vaates saadaval"'}>Ekspordi CSV</button><label class="btn" style="display:inline-flex;align-items:center">Impordi CSV<input type="file" id="fImp" accept=".csv,text/csv" hidden></label></div><p class="sub" id="impMsg"></p>`;
+  $('panel').querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>{$('fSrc').value='';goKov(tr.dataset.k)});
+  bindEdit();
+  $('bExp').onclick=exportCsv;$('fImp').onchange=e=>importCsv(e.target.files[0]);
+}
+const COLS=['id','kov','pakkuja','nimi','valdkond','vmin','vmax','avatus','keel','tasu','koht','url','staatus','allikas'];
+function csvCell(x){x=String(x??'');return/[",\n;]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x}
+async function exportCsv(){
+  const rows=[COLS.join(',')].concat(R.map(r=>[r.id,P[r.p].kov,P[r.p].nimi,r.nimi,r.v,r.vmin,r.vmax,r.avatus,r.keel,r.tasu,r.koht,r.url,r.st,r.src].map(csvCell).join(',')));
+  try{await dl.save({filename:'huviringid.csv',data:'﻿'+rows.join('\n')})}catch(e){$('impMsg').textContent='Allalaadimine katkestati.'}
+}
+function parseCsv(t){const out=[];let row=[],cell='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){cell+='"';i++}else q=false}else cell+=c}else if(c==='"')q=true;else if(c===','||c===';'){row.push(cell);cell=''}else if(c==='\n'){row.push(cell);out.push(row);row=[];cell=''}else if(c!=='\r')cell+=c}if(cell||row.length){row.push(cell);out.push(row)}return out}
+async function importCsv(file){
+  if(!file||!db)return;const rows=parseCsv((await file.text()).replace(/^﻿/,''));const h=rows.shift().map(s=>s.trim());let n=0,bad=0;
+  for(const r of rows){const o=Object.fromEntries(h.map((k,i)=>[k,(r[i]||'').trim()]));if(!o.nimi||!BASE.kovid[o.kov]||!VC[o.valdkond]){bad++;continue}
+    const id=o.id||('u'+Date.now().toString(36)+n);const cur=R.find(x=>x.id===id);
+    const data={nimi:o.nimi,v:o.valdkond,vmin:o.vmin?+o.vmin:null,vmax:o.vmax?+o.vmax:null,avatus:o.avatus||null,keel:o.keel||null,tasu:o.tasu||null,koht:o.koht||null,url:o.url||null};
+    if(!cur||P[cur.p].nimi!==o.pakkuja||P[cur.p].kov!==o.kov){data.pn=o.pakkuja;data.kov=o.kov}else data.p=cur.p;
+    if(!cur&&!o.id)data.src='käsitsi';
+    if(cur&&['nimi','v','vmin','vmax','avatus','keel','tasu','koht','url'].every(k=>String(cur[k]??'')===String(data[k]??''))&&data.p)continue;
+    try{await db.doc('edits/'+id).set({op:'set',data,st:'kinnitatud',at:Date.now()});n++}catch(e){bad++}
+    $('impMsg').textContent=`Imporditud ${n}…`}
+  $('impMsg').textContent=`Valmis: ${n} rida salvestatud${bad?`, ${bad} vahele jäetud (puudub nimi, tundmatu KOV või valdkond)`:''}.`;
+}
+function bindEdit(){
+  $('panel').querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>openDlg(R.find(r=>r.id===b.dataset.e)));
+  const n=$('bNew');if(n)n.onclick=()=>openDlg(null);
+}
+$('selKov').innerHTML=''; $('selV').innerHTML=V.map(v=>`<option value="${esc(v[0])}">${esc(v[1])}</option>`).join('');
+let editing=null;
+function openDlg(r){
+  editing=r;const f=$('frm');$('dlgT').textContent=r?'Muuda ringi':'Uus ring';
+  $('selKov').innerHTML=Object.keys(BASE.kovid).sort((a,b)=>a.localeCompare(b,'et')).map(k=>`<option>${esc(k)}</option>`).join('');
+  const k=r?P[r.p].kov:(S.kov||'Tallinn');f.kov.value=k;
+  const fillPk=()=>{$('pkList').innerHTML=Object.values(P).filter(p=>p.kov===f.kov.value).map(p=>`<option value="${esc(p.nimi)}">`).join('')};fillPk();f.kov.onchange=fillPk;
+  f.nimi.value=r?.nimi||'';f.pn.value=r?P[r.p].nimi:'';f.v.value=r?.v||S.v||'LTT';f.avatus.value=r?.avatus||'';
+  f.vmin.value=r?.vmin??'';f.vmax.value=r?.vmax??'';f.keel.value=r?.keel||'';f.tasu.value=r?.tasu||'';f.koht.value=r?.koht||'';f.url.value=r?.url||'';
+  $('bDel').hidden=!r;$('dlg').showModal();
+}
+$('bCancel').onclick=()=>$('dlg').close();
+$('frm').addEventListener('submit',async e=>{e.preventDefault();if(!db)return;const f=e.target;
+  const id=editing?.id||('u'+Date.now().toString(36));
+  const data={nimi:f.nimi.value.trim(),v:f.v.value,vmin:f.vmin.value===''?null:+f.vmin.value,vmax:f.vmax.value===''?null:+f.vmax.value,avatus:f.avatus.value||null,keel:f.keel.value.trim()||null,tasu:f.tasu.value.trim()||null,koht:f.koht.value.trim()||null,url:safeUrl(f.url.value.trim())};
+  const p=editing&&P[editing.p];if(!p||p.nimi!==f.pn.value.trim()||p.kov!==f.kov.value){data.pn=f.pn.value.trim();data.kov=f.kov.value}else data.p=p.id;
+  if(!editing)data.src='käsitsi';
+  $('bSave').disabled=true;try{await db.doc('edits/'+id).set({op:'set',data,st:'kinnitatud',at:Date.now()});$('dlg').close()}catch(err){$('dlgT').textContent='Salvestamine ebaõnnestus – proovi uuesti'}finally{$('bSave').disabled=false}});
+$('bDel').onclick=async()=>{if(!editing||!db)return;if($('bDel').dataset.c!=='1'){$('bDel').dataset.c='1';$('bDel').textContent='Kinnita kustutamine';return}
+  $('bDel').dataset.c='';$('bDel').textContent='Kustuta';try{await db.doc('edits/'+editing.id).set({op:'del',at:Date.now()});$('dlg').close()}catch(e){}};
+
+// --- käivitus ---
+(async()=>{
+  const [enc,g,mg]=await Promise.all([fetch('data.json').then(r=>r.json()),fetch('kov.geojson').then(r=>r.json()),fetch('maakond.geojson').then(r=>r.json())]);
+  const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  const decrypt=async pw=>{const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+    const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(enc.salt),iterations:enc.it,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+    const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(enc.iv)},key,b64(enc.ct));return JSON.parse(new TextDecoder().decode(pt))};
+  let d=null;
+  try{const saved=sessionStorage.getItem('hk_pw');if(saved)d=await decrypt(saved)}catch(e){}
+  if(!d){d=await new Promise(res=>{$('lockF').addEventListener('submit',async e=>{e.preventDefault();const pw=$('lockPw').value;$('lockBtn').disabled=true;$('lockErr').textContent='';
+      try{const x=await decrypt(pw);try{sessionStorage.setItem('hk_pw',pw)}catch(_){}res(x)}catch(err){$('lockErr').textContent='Vale parool.';$('lockBtn').disabled=false;$('lockPw').select()}})})}
+  $('lock').remove();
+  BASE=d;KOVGEO=g;
+  geoLayer=L.geoJSON(g,{style:{weight:1},onEachFeature:(f,l)=>{l.on('click',()=>selectKov(f.properties.kov));l.on('mouseover',e=>{e.target.setStyle({weight:2.5,color:'#181716'})});l.on('mouseout',e=>e.target.setStyle(styleFn(f)));l.bindTooltip(()=>f.properties.kov,{sticky:true})}}).addTo(map);
+  mkLayer=L.geoJSON(mg,{style:{weight:1},onEachFeature:(f,l)=>{l.on('click',()=>selectKov(f.properties.maakond));l.on('mouseover',e=>{e.target.setStyle({weight:2.5,color:'#181716'})});l.on('mouseout',e=>e.target.setStyle(styleFn(f)));l.bindTooltip(()=>f.properties.maakond,{sticky:true})}});
+  ptLayer=L.layerGroup().addTo(map);
+  map.fitBounds(geoLayer.getBounds(),{padding:[10,10]});
+  applyEdits();render();
+  try{
+    if(!window.claude)return;
+    const [u,dbx,dlx]=await Promise.all([claude.use('user'),claude.use('db'),claude.use('downloads')]);
+    dl=dlx;canEdit=!!(u&&await u.canEdit());db=dbx;
+    if(canEdit&&db){$('bHaldus').hidden=false}
+    if(db){db.collection('edits').onSnapshot(snap=>{EDITS={};snap.docs.forEach(x=>EDITS[x.id]=x.data());applyEdits();render()},()=>{})}
+    render();
+  }catch(e){}
+})();
+}
+</script>
+</body>
+</html>
