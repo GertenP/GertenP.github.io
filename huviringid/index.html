@@ -78,12 +78,7 @@ header h1{font-size:30px;letter-spacing:.01em}
 <div class="tools" id="tools">
   <div id="chips" style="display:contents"></div>
   <span class="sep"></span><button class="chip" id="bFilt" aria-expanded="false" style="--c:#0087A0">Filtrid</button><div class="fl" id="fl">
-  <select id="fMeasure" aria-label="Kaardil näidatav"><option value="n">Ringide arv</option><option value="cov">Valdkondi KOV-is (0–6)</option></select>
-  <select id="fAge" aria-label="Vanus"><option value="">Kõik vanused</option><option value="0-6">0–6 a</option><option value="7-12">7–12 a</option><option value="13-18">13–18 a</option><option value="19-26">19–26 a</option><option value="27-120">Täiskasvanud 27+</option></select>
-  <select id="fOpen" aria-label="Avatus"><option value="">Avatus: kõik</option><option value="kõigile">Avatud kõigile</option><option value="oma õpilastele">Ainult oma õpilastele</option></select>
   <select id="fSrc" aria-label="Olek"><option value="">Olek: kõik</option><option value="toimub">Toimub – kodulehelt kontrollitud</option><option value="kinnitatud">Kinnitatud käsitsi</option><option value="kontrollimata">Kodulehelt kogutud, kontrollimata</option><option value="oppekava">EHIS-e õppekava, toimumine kontrollimata</option></select>
-  <select id="fLang" aria-label="Keel"><option value="">Kõik keeled</option><option value="eesti">eesti</option><option value="vene">vene</option><option value="inglise">inglise</option></select>
-  <select id="fFee" aria-label="Tasu"><option value="">Tasu: kõik</option><option value="tasuta">Tasuta</option></select>
   <input id="fQ" type="search" placeholder="Otsi ringi või pakkujat" aria-label="Otsi"></div>
 </div>
 
@@ -176,6 +171,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const STL={toimub:'toimub',oppekava:'õppekava, kontrollimata',ei_leitud:'kodulehel ei leitud',kontrollimata:'koduleht, kontrollimata',kinnitatud:'kinnitatud'};
 const safeUrl=u=>/^https:\/\//.test(u||'')?u:null;
 const $=id=>document.getElementById(id);
+const val=id=>($(id)||{}).value||'';
 const S={v:'',kov:null,mode:'eesti',measure:'n',level:'kov'};
 let styleFn=()=>({}),BASE=null,P={},R=[],EDITS={},geoLayer=null,mkLayer=null,subLayer=null,KOVGEO=null,ptLayer=null,map,db=null,canEdit=false,dl=null;
 
@@ -189,7 +185,7 @@ const legend=L.control({position:'bottomleft'});legend.onAdd=()=>{const d=L.DomU
 // --- valdkonnanupud ---
 $('chips').innerHTML=[['','Kõik','#0087A0'],...V].map(v=>`<button class="chip" data-v="${esc(v[0])}" style="--c:${v[2]}" aria-pressed="${v[0]===''}"><i></i>${esc(v[0]==='LTT'?'LTT':v[1])}</button>`).join('');
 $('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;S.v=b.dataset.v;document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b));render()});
-['fMeasure','fAge','fOpen','fSrc','fLang','fFee'].forEach(id=>$(id).addEventListener('change',render));
+['fSrc'].forEach(id=>$(id).addEventListener('change',render));
 $('bFilt').onclick=()=>{const o=$('fl').classList.toggle('open');$('bFilt').setAttribute('aria-expanded',o)};
 let qt;$('fQ').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(render,200)});
 $('bEesti').onclick=()=>{S.kov=null;S.mode='eesti';map.flyToBounds(layer().getBounds(),{duration:.6});render()};
@@ -215,7 +211,7 @@ function applyEdits(){
 }
 function ageOk(r,a){if(!a)return true;const[lo,hi]=a.split('-').map(Number);if(r.vmin==null&&r.vmax==null)return true;const mn=r.vmin??0,mx=r.vmax??120;return mn<=hi&&mx>=lo}
 function filtered(ignoreV){
-  const a=$('fAge').value,o=$('fOpen').value,s=$('fSrc').value,l=$('fLang').value,f=$('fFee').value,q=$('fQ').value.trim().toLowerCase();
+  const a=val('fAge'),o=val('fOpen'),s=val('fSrc'),l=val('fLang'),f=val('fFee'),q=val('fQ').trim().toLowerCase();
   return R.filter(r=>(ignoreV||!S.v||r.v===S.v)&&ageOk(r,a)&&(!o||r.avatus===o)&&(!s||r.st===s)&&(!l||(r.keel||'').toLowerCase().includes(l))&&(!f||/tasuta/i.test(r.tasu||''))&&(!q||(r.nimi+' '+P[r.p].nimi).toLowerCase().includes(q)));
 }
 function aggregate(){
@@ -233,7 +229,7 @@ function colorFor(val,max,measure){
 
 function render(){
   if(!BASE)return;
-  const{all,agg}=aggregate();const measure=$('fMeasure').value;S.measure=measure;
+  const{all,agg}=aggregate();const measure=val('fMeasure')||'n';S.measure=measure;
   const vals=Object.values(agg).map(a=>a.n),max=Math.max(1,...vals);let legMax=max;
   styleFn=f=>{const a=agg[fName(f)],val=measure==='cov'?a.cov:a.n,c=colorFor(val,max,measure),sel=fName(f)===S.kov;
     return{fillColor:c||'#f6d3c7',fillOpacity:c?.88:.75,color:sel?'#181716':(c?'#ffffff':'#d9775a'),weight:sel?3:(c?1:1.4),dashArray:c?null:'3 3'}};layer().setStyle(styleFn);
