@@ -126,15 +126,9 @@ function render() {
   const route = getRoute();
   root.innerHTML = `
     <div class="topbar">
-      <a class="brand" onclick="location.hash=''"><span>Gerteni</span> Õpikeskkond</a>
-      <nav>
-        <button id="nav-home">Avaleht</button>
-        <span style="color:var(--text-dim);font-size:0.85rem;">${escapeHtml(displayName(state.user.email))}</span>
-        <button id="nav-logout">Logi välja</button>
-      </nav>
+      <a class="brand" onclick="location.hash=''"><span>Gerten</span></a>
+  
     </div>
-    <main><div class="container wide" id="main-content"></div></main>
-    <footer class="foot">Gerteni Õpikeskkond · isiklik õpiplatvorm</footer>
   `;
   document.getElementById("nav-home").onclick = () => navigate("");
   document.getElementById("nav-logout").onclick = () => signOut(auth);
