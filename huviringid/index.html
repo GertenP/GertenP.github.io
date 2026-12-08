@@ -35,14 +35,25 @@ button{cursor:pointer}
 #lock button{font:inherit;font-weight:600;padding:12px;border:0;border-radius:10px;background:#0087A0;color:#fff;min-height:46px;cursor:pointer}
 #lock button:disabled{opacity:.6}
 #lockErr{color:#b3401f;font-size:14px;min-height:1.2em}
+.pwwrap{position:relative}
+.pwwrap input{width:100%;box-sizing:border-box;padding-right:48px}
+#lock #pwEye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;color:#5d6b70;min-height:0;padding:6px;border-radius:8px;display:grid;place-items:center}
+#lock #pwEye:hover{color:#0087A0;background:#e6f2f4}
+#pwEye .slash{display:none}
+#pwEye[aria-pressed="true"] .slash{display:inline}
 </style>
 <div id="lock"><form id="lockF" autocomplete="off">
   <h2>Huviringide kaart</h2>
   <p>Leht on töös ja kaitstud parooliga.</p>
-  <input id="lockPw" type="password" placeholder="Parool" aria-label="Parool" required autofocus>
+  <div class="pwwrap"><input id="lockPw" type="password" placeholder="Parool" aria-label="Parool" required autofocus>
+  <button type="button" id="pwEye" aria-label="Näita parooli" aria-pressed="false" title="Näita parooli"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><line class="slash" x1="3" y1="3" x2="21" y2="21"/></svg></button></div>
   <button id="lockBtn">Sisene</button>
   <div id="lockErr" role="alert"></div>
 </form></div>
+<script>
+(function(){var b=document.getElementById('pwEye'),i=document.getElementById('lockPw');if(!b||!i)return;
+b.addEventListener('click',function(){var show=i.type==='password';i.type=show?'text':'password';b.setAttribute('aria-pressed',show);var t=show?'Peida parool':'Näita parooli';b.setAttribute('aria-label',t);b.title=t;i.focus();});})();
+</script>
 <style>
 header{background:linear-gradient(110deg,var(--teal),var(--deep));color:#fff;padding:10px max(2vw,14px);display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 header img{height:46px;width:auto}
