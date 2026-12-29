@@ -1,6 +1,6 @@
 # Huviringide kaart – metoodika
 
-Seis 28.12.2026
+Seis 29.12.2026
 
 Kaart näitab Eesti regulaarseid huviringe KOV-ide ja maakondade kaupa. Sinna on koondatud nii huviharidus (EHIS-es registreeritud õppekavad) kui ka huvitegevus (koolide, lasteaedade, kultuurimajade, noortekeskuste, seltside ja spordiklubide ringid).
 
@@ -98,6 +98,5 @@ Kaardil ei ole juhendajate nimesid, telefone ega e-posti aadresse. Kui pakkuja n
 
 ## Katvus
 
-- **Kontrollitud:** Ida-Viru, Lääne-Viru, Järva, Harju (koos Tallinnaga), Jõgeva, Lääne, Rapla, Pärnu, Hiiu, Saare, Viljandi ja Tartu maakond.
-- **Töös:** Valga, Võru ja Põlva maakond.
+Kõik 15 maakonda ja 78 KOV-i on läbi kontrollitud (detsember 2026).
 
